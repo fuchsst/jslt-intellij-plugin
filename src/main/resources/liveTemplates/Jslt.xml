@@ -1,0 +1,72 @@
+<templateSet group="JSLT">
+    <template name="let"
+              value="let $NAME$ = $EXPR$&#10;$END$"
+              description="Declare a JSLT variable"
+              toReformat="true"
+              toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;var&quot;" alwaysStopAt="true"/>
+        <variable name="EXPR" expression="" defaultValue="&quot;.&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="JSLT" value="true"/>
+        </context>
+    </template>
+
+    <template name="def"
+              value="def $NAME$($PARAMS$)&#10;  $END$"
+              description="Define a JSLT function"
+              toReformat="true"
+              toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;my-func&quot;" alwaysStopAt="true"/>
+        <variable name="PARAMS" expression="" defaultValue="&quot;input&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="JSLT" value="true"/>
+        </context>
+    </template>
+
+    <template name="for"
+              value="[for ($ARRAY$) $END$]"
+              description="Array comprehension (for)"
+              toReformat="true"
+              toShortenFQNames="false">
+        <variable name="ARRAY" expression="" defaultValue="&quot;.&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="JSLT" value="true"/>
+        </context>
+    </template>
+
+    <template name="forobj"
+              value="{for ($ARRAY$) $KEY$ : $VALUE$}$END$"
+              description="Object comprehension (for)"
+              toReformat="true"
+              toShortenFQNames="false">
+        <variable name="ARRAY" expression="" defaultValue="&quot;.&quot;" alwaysStopAt="true"/>
+        <variable name="KEY" expression="" defaultValue="&quot;.key&quot;" alwaysStopAt="true"/>
+        <variable name="VALUE" expression="" defaultValue="&quot;.value&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="JSLT" value="true"/>
+        </context>
+    </template>
+
+    <template name="ife"
+              value="if ($COND$)&#10;  $THEN$&#10;else&#10;  $END$"
+              description="If-else expression"
+              toReformat="true"
+              toShortenFQNames="false">
+        <variable name="COND" expression="" defaultValue="&quot;.&quot;" alwaysStopAt="true"/>
+        <variable name="THEN" expression="" defaultValue="&quot;true&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="JSLT" value="true"/>
+        </context>
+    </template>
+
+    <template name="match"
+              value="* - $EXCLUDE$ : ."
+              description="Object matcher excluding fields"
+              toReformat="true"
+              toShortenFQNames="false">
+        <variable name="EXCLUDE" expression="" defaultValue="&quot;field&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="JSLT" value="true"/>
+        </context>
+    </template>
+</templateSet>

@@ -63,7 +63,10 @@ class JsltAnnotator : Annotator {
     private fun annotateVariableUsage(element: JsltVariableUsage, holder: AnnotationHolder) {
         val varDecl = element.reference.resolve()
         if (varDecl == null) {
-            holder.newAnnotation(HighlightSeverity.WARNING, "Unknown variable").create()
+            val varName = element.name ?: element.text.removePrefix("$")
+            holder.newAnnotation(HighlightSeverity.WARNING, "Unknown variable")
+                .withFix(CreateLetVariableQuickFix(varName))
+                .create()
         } else if (varDecl.elementType == JsltTypes.FUNCTION_DECL_PARAM_DECL) {
             holder
                 .newAnnotation(HighlightSeverity.INFORMATION, "Function parameter")
@@ -94,6 +97,7 @@ class JsltAnnotator : Annotator {
             if (!isVariableUsed(element)) {
                 holder
                     .newAnnotation(HighlightSeverity.WARNING, "Unused variable '${element.name}'")
+                    .withFix(RemoveUnusedElementQuickFix("Remove unused variable '${element.name}'", letAssignment))
                     .create()
             }
         }
@@ -116,7 +120,14 @@ class JsltAnnotator : Annotator {
                     .create()
             } else {
                 if (element.firstChild.elementType == JsltTypes.IDENT) {
-                    holder.newAnnotation(HighlightSeverity.WARNING, "Undefined function").create()
+                    val funcCall = element.parent as? JsltFunctionCall
+                    val argCount = funcCall?.exprList?.size ?: 0
+                    val funcNameStr = element.name ?: ""
+                    val builder = holder.newAnnotation(HighlightSeverity.WARNING, "Undefined function")
+                    if (funcNameStr.isNotEmpty()) {
+                        builder.withFix(CreateFunctionQuickFix(funcNameStr, argCount))
+                    }
+                    builder.create()
                 } else {
                     val importAlias = element.importAlias
                     val importDecl = element
@@ -148,9 +159,13 @@ class JsltAnnotator : Annotator {
         } else {
             // Check if function is unused
             if (!isFunctionUsed(element)) {
-                holder
+                val funcDecl = element.parent
+                val builder = holder
                     .newAnnotation(HighlightSeverity.WARNING, "Unused function '${element.name}'")
-                    .create()
+                if (funcDecl != null) {
+                    builder.withFix(RemoveUnusedElementQuickFix("Remove unused function '${element.name}'", funcDecl))
+                }
+                builder.create()
             }
         }
     }
@@ -172,9 +187,15 @@ class JsltAnnotator : Annotator {
     }
 
     private fun annotateImportDecl(element: JsltImportDeclaration, holder: AnnotationHolder) {
-        if (element.reference.resolve() == null) {
+        val resolvedFile = element.reference.resolve() as? JsltFile
+        if (resolvedFile == null) {
             holder
                 .newAnnotation(HighlightSeverity.ERROR, "Referenced import file not found!")
+                .range(element.reference.absoluteRange)
+                .create()
+        } else if (hasCircularImport(element.containingFile as? JsltFile, resolvedFile)) {
+            holder
+                .newAnnotation(HighlightSeverity.ERROR, "Circular import detected")
                 .range(element.reference.absoluteRange)
                 .create()
         }
@@ -190,9 +211,32 @@ class JsltAnnotator : Annotator {
                 holder
                     .newAnnotation(HighlightSeverity.WARNING, "Unused import alias '${element.name}'")
                     .range(element.nameIdentifier!!.textRange)
+                    .withFix(RemoveUnusedElementQuickFix("Remove unused import '${element.name}'", element))
                     .create()
             }
         }
+    }
+
+    private fun hasCircularImport(origin: JsltFile?, target: JsltFile): Boolean {
+        if (origin == null) return false
+        if (origin == target) return true
+        val visited = mutableSetOf<JsltFile>(origin)
+        val queue = ArrayDeque<JsltFile>()
+        queue.add(target)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!visited.add(current)) continue
+            val imports = current.childrenOfType<JsltImportDeclarations>()
+                .firstOrNull()
+                ?.importDeclarationList
+                .orEmpty()
+            for (imp in imports) {
+                val next = imp.reference.resolve() as? JsltFile ?: continue
+                if (next == origin) return true
+                if (next !in visited) queue.add(next)
+            }
+        }
+        return false
     }
 
     private fun annotatePair(element: JsltPair, holder: AnnotationHolder) {
@@ -233,126 +277,15 @@ class JsltAnnotator : Annotator {
                 }
             }
         } else {
-            // Check built-in functions
+            // Check built-in functions via unified JsltBuiltinFunctions registry
             val funcName = functionName.name ?: return
-            val paramInfo = getBuiltinFunctionParamInfo(funcName)
-            
-            if (paramInfo != null) {
-                val isValid = paramInfo.isValidParamCount(callArgCount)
-                
-                if (!isValid) {
-                    val errorMsg = paramInfo.getErrorMessage(funcName, callArgCount)
-                    holder
-                        .newAnnotation(HighlightSeverity.ERROR, errorMsg)
-                        .range(element.textRange)
-                        .create()
-                }
+            val spec = JsltBuiltinFunctions.getSpec(funcName)
+            if (spec != null && !spec.arity.isValid(callArgCount)) {
+                holder
+                    .newAnnotation(HighlightSeverity.ERROR, spec.arity.errorMessage(funcName, callArgCount))
+                    .range(element.textRange)
+                    .create()
             }
-        }
-    }
-    
-    /**
-     * Parameter information for built-in functions
-     */
-    private sealed class ParamInfo {
-        abstract fun isValidParamCount(count: Int): Boolean
-        abstract fun getErrorMessage(funcName: String, actualCount: Int): String
-        
-        /** Fixed number of parameters */
-        data class Fixed(val count: Int) : ParamInfo() {
-            override fun isValidParamCount(count: Int) = count == this.count
-            override fun getErrorMessage(funcName: String, actualCount: Int) =
-                "Function '$funcName' expects $count parameter(s), but $actualCount provided"
-        }
-        
-        /** Range of parameters (for optional parameters) */
-        data class Range(val min: Int, val max: Int) : ParamInfo() {
-            override fun isValidParamCount(count: Int) = count in min..max
-            override fun getErrorMessage(funcName: String, actualCount: Int) =
-                "Function '$funcName' expects $min-$max parameter(s), but $actualCount provided"
-        }
-        
-        /** Variadic parameters (minimum required, unlimited maximum) */
-        data class Variadic(val minParams: Int) : ParamInfo() {
-            override fun isValidParamCount(count: Int) = count >= minParams
-            override fun getErrorMessage(funcName: String, actualCount: Int) =
-                "Function '$funcName' requires at least $minParams parameter(s), but $actualCount provided"
-        }
-        
-        /** Specific allowed counts (e.g., 0 or 2, but not 1) */
-        data class Specific(val allowedCounts: Set<Int>) : ParamInfo() {
-            override fun isValidParamCount(count: Int) = count in allowedCounts
-            override fun getErrorMessage(funcName: String, actualCount: Int): String {
-                val countsStr = allowedCounts.sorted().joinToString(" or ")
-                return "Function '$funcName' expects $countsStr parameter(s), but $actualCount provided"
-            }
-        }
-    }
-    
-    /**
-     * Returns parameter information for built-in functions
-     */
-    private fun getBuiltinFunctionParamInfo(funcName: String): ParamInfo? {
-        return when (funcName) {
-            // General functions
-            "contains" -> ParamInfo.Fixed(2)
-            "size" -> ParamInfo.Fixed(1)
-            "error" -> ParamInfo.Fixed(1)
-            "fallback" -> ParamInfo.Variadic(1)  // variadic
-            "min", "max" -> ParamInfo.Fixed(2)
-            
-            // Numeric functions
-            "is-number", "is-integer", "is-decimal" -> ParamInfo.Fixed(1)
-            "number" -> ParamInfo.Range(1, 2)  // optional fallback
-            "round", "floor", "ceiling" -> ParamInfo.Fixed(1)
-            "random" -> ParamInfo.Fixed(0)
-            "sum" -> ParamInfo.Fixed(1)
-            "mod" -> ParamInfo.Fixed(2)
-            "hash-int" -> ParamInfo.Fixed(1)
-            
-            // String functions
-            "is-string" -> ParamInfo.Fixed(1)
-            "string" -> ParamInfo.Fixed(1)
-            "test" -> ParamInfo.Fixed(2)
-            "capture" -> ParamInfo.Fixed(2)
-            "split" -> ParamInfo.Fixed(2)
-            "join" -> ParamInfo.Fixed(2)
-            "lowercase", "uppercase" -> ParamInfo.Fixed(1)
-            "sha256-hex" -> ParamInfo.Fixed(1)
-            "starts-with", "ends-with" -> ParamInfo.Fixed(2)
-            "from-json" -> ParamInfo.Range(1, 2)  // optional fallback
-            "to-json" -> ParamInfo.Fixed(1)
-            "replace" -> ParamInfo.Fixed(3)
-            "trim" -> ParamInfo.Fixed(1)
-            "uuid" -> ParamInfo.Specific(setOf(0, 2))  // 0 for random UUID, or 2 for UUID v1
-            
-            // Boolean functions
-            "boolean" -> ParamInfo.Fixed(1)
-            "not" -> ParamInfo.Fixed(1)
-            "is-boolean" -> ParamInfo.Fixed(1)
-            
-            // Object functions
-            "is-object" -> ParamInfo.Fixed(1)
-            "get-key" -> ParamInfo.Range(2, 3)  // optional fallback
-            
-            // Array functions
-            "array" -> ParamInfo.Fixed(1)
-            "is-array" -> ParamInfo.Fixed(1)
-            "flatten" -> ParamInfo.Fixed(1)
-            "all", "any" -> ParamInfo.Fixed(1)
-            "zip" -> ParamInfo.Fixed(2)
-            "zip-with-index" -> ParamInfo.Fixed(1)
-            "index-of" -> ParamInfo.Fixed(2)
-            
-            // Time functions
-            "now" -> ParamInfo.Fixed(0)
-            "parse-time" -> ParamInfo.Range(2, 3)  // optional fallback
-            "format-time" -> ParamInfo.Range(2, 3)  // optional timezone
-            
-            // URL functions
-            "parse-url" -> ParamInfo.Fixed(1)
-            
-            else -> null  // Unknown function, don't validate
         }
     }
 

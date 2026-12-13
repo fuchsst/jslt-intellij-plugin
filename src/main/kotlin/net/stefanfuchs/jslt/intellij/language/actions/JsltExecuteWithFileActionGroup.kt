@@ -9,6 +9,7 @@ import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScope
 import net.stefanfuchs.jslt.intellij.language.JsltFile
 import net.stefanfuchs.jslt.intellij.language.JsltFileType
+import net.stefanfuchs.jslt.intellij.language.execution.JsltExecutionSettings
 import net.stefanfuchs.jslt.intellij.language.ui.JsltExecutionDialog
 
 class JsltExecuteWithFileActionGroup : ActionGroup() {
@@ -54,16 +55,16 @@ class JsltExecuteWithFileActionGroup : ActionGroup() {
         // Add file list based on current file type
         if (psiFile is JsltFile) {
             // List JSON files
-            actions.addAll(getJsonFileActions(project, psiFile.text))
+            actions.addAll(getJsonFileActions(project, psiFile.text, psiFile.virtualFile))
         } else {
             // List JSLT files
-            actions.addAll(getJsltFileActions(project, psiFile.text))
+            actions.addAll(getJsltFileActions(project, psiFile.text, psiFile.virtualFile))
         }
         
         return actions.toTypedArray()
     }
 
-    private fun getJsonFileActions(project: Project, jsltContent: String): List<AnAction> {
+    private fun getJsonFileActions(project: Project, jsltContent: String, currentJsltFile: VirtualFile?): List<AnAction> {
         val actions = mutableListOf<AnAction>()
         val virtualFiles = FileTypeIndex.getFiles(JsonFileType.INSTANCE, GlobalSearchScope.projectScope(project))
         
@@ -75,14 +76,14 @@ class JsltExecuteWithFileActionGroup : ActionGroup() {
                 actions.add(object : ActionGroup(dirName, true) {
                     override fun getChildren(e: AnActionEvent?): Array<AnAction> {
                         return files.sortedBy { it.name }.map { file ->
-                            createFileAction(project, file, jsltContent, null)
+                            createFileAction(project, file, jsltContent, null, currentJsltFile, file)
                         }.toTypedArray()
                     }
                 })
             } else {
                 // Add file directly
                 files.forEach { file ->
-                    actions.add(createFileAction(project, file, jsltContent, null))
+                    actions.add(createFileAction(project, file, jsltContent, null, currentJsltFile, file))
                 }
             }
         }
@@ -90,7 +91,7 @@ class JsltExecuteWithFileActionGroup : ActionGroup() {
         return actions
     }
 
-    private fun getJsltFileActions(project: Project, jsonContent: String): List<AnAction> {
+    private fun getJsltFileActions(project: Project, jsonContent: String, currentJsonFile: VirtualFile?): List<AnAction> {
         val actions = mutableListOf<AnAction>()
         val virtualFiles = FileTypeIndex.getFiles(JsltFileType.INSTANCE, GlobalSearchScope.projectScope(project))
         
@@ -102,14 +103,14 @@ class JsltExecuteWithFileActionGroup : ActionGroup() {
                 actions.add(object : ActionGroup(dirName, true) {
                     override fun getChildren(e: AnActionEvent?): Array<AnAction> {
                         return files.sortedBy { it.name }.map { file ->
-                            createFileAction(project, file, null, jsonContent)
+                            createFileAction(project, file, null, jsonContent, file, currentJsonFile)
                         }.toTypedArray()
                     }
                 })
             } else {
                 // Add file directly
                 files.forEach { file ->
-                    actions.add(createFileAction(project, file, null, jsonContent))
+                    actions.add(createFileAction(project, file, null, jsonContent, file, currentJsonFile))
                 }
             }
         }
@@ -121,7 +122,9 @@ class JsltExecuteWithFileActionGroup : ActionGroup() {
         project: Project,
         file: VirtualFile,
         jsltContent: String?,
-        jsonContent: String?
+        jsonContent: String?,
+        jsltFile: VirtualFile?,
+        jsonFile: VirtualFile?
     ): AnAction {
         return object : AnAction(file.name) {
             override fun getActionUpdateThread(): ActionUpdateThread {
@@ -129,13 +132,16 @@ class JsltExecuteWithFileActionGroup : ActionGroup() {
             }
             
             override fun actionPerformed(e: AnActionEvent) {
+                if (jsltFile != null && jsonFile != null) {
+                    JsltExecutionSettings.getInstance(project).setPairedJsonPath(jsltFile.path, jsonFile.path)
+                }
                 val psiFile = PsiManager.getInstance(project).findFile(file)
                 val fileContent = psiFile?.text ?: ""
                 
                 val dialog = if (jsltContent != null) {
-                    JsltExecutionDialog(project, jsltContent = jsltContent, jsonContent = fileContent)
+                    JsltExecutionDialog(project, jsltContent = jsltContent, jsonContent = fileContent, jsltFile = jsltFile)
                 } else {
-                    JsltExecutionDialog(project, jsltContent = fileContent, jsonContent = jsonContent ?: "")
+                    JsltExecutionDialog(project, jsltContent = fileContent, jsonContent = jsonContent ?: "", jsltFile = jsltFile)
                 }
                 dialog.show()
             }

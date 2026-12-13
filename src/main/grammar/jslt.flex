@@ -35,7 +35,7 @@ STRING = \"{VALID_CHARACTER}*\"
 NULL="null"
 FALSE="false"
 TRUE="true"
-IDENT=([A-Za-z_])([A-Za-z0-9_\-])*
+IDENT=([:letter:]|_)([:letter:]|[:digit:]|_|\-)*
 PIDENT={IDENT} ":" {IDENT}
 VARIABLE="$" {IDENT}
 

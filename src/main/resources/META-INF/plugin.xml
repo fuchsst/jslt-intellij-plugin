@@ -51,8 +51,9 @@
     <!-- please see https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html
          on how to target different products -->
     <depends>com.intellij.modules.platform</depends>
-    <depends>org.jetbrains.plugins.yaml</depends>
     <depends>com.intellij.modules.json</depends>
+    <depends optional="true" config-file="jslt-yaml.xml">org.jetbrains.plugins.yaml</depends>
+    <depends optional="true" config-file="jslt-java.xml">com.intellij.modules.java</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <fileType
@@ -107,12 +108,35 @@
                 implementation="net.stefanfuchs.jslt.intellij.language.JsltFunctionDeclParamDeclRenameInputValidator"/>
         <renameInputValidator
                 implementation="net.stefanfuchs.jslt.intellij.language.JsltFunctionNameRenameInputValidator"/>
-        <languageInjectionContributor
-                language="yaml"
-                implementationClass="net.stefanfuchs.jslt.intellij.language.JsltYamlLanguageInjectionContributor"/>
         <annotator
                 language="JSLT"
                 implementationClass="net.stefanfuchs.jslt.intellij.language.JsltAnnotator"/>
+        <lang.documentationProvider
+                language="JSLT"
+                implementationClass="net.stefanfuchs.jslt.intellij.language.JsltDocumentationProvider"/>
+        <codeInsight.parameterInfo
+                language="JSLT"
+                implementationClass="net.stefanfuchs.jslt.intellij.language.JsltParameterInfoHandler"/>
+        <codeInsight.inlayProvider
+                language="JSLT"
+                implementationClass="net.stefanfuchs.jslt.intellij.language.JsltInlayHintsProvider"/>
+        <defaultLiveTemplates file="/liveTemplates/Jslt.xml"/>
+        <liveTemplateContext
+                contextId="JSLT"
+                implementation="net.stefanfuchs.jslt.intellij.language.JsltTemplateContextType"/>
+        <codeInsight.template.postfixTemplateProvider
+                language="JSLT"
+                implementationClass="net.stefanfuchs.jslt.intellij.language.JsltPostfixTemplateProvider"/>
+        <toolWindow
+                id="JSLT Preview"
+                anchor="right"
+                icon="AllIcons.Actions.Execute"
+                factoryClass="net.stefanfuchs.jslt.intellij.language.ui.JsltPreviewToolWindowFactory"/>
+        <configurationType
+                implementation="net.stefanfuchs.jslt.intellij.language.execution.JsltConfigurationType"/>
+        <runLineMarkerContributor
+                language="JSLT"
+                implementationClass="net.stefanfuchs.jslt.intellij.language.execution.JsltRunLineMarkerContributor"/>
     </extensions>
 
     <actions>

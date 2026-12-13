@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -16,20 +17,22 @@ repositories {
     }
 }
 
-val includeInJar: Configuration by configurations.creating {
-    isTransitive = false
-}
-
 dependencies {
-    val jsltLibVersion = "0.1.14"
+    val jsltLibVersion = "0.2.0"
     // Removed explicit kotlin stdlib dependency to avoid version conflicts with the IDE platform
     implementation("com.schibsted.spt.data:jslt:$jsltLibVersion")
-    includeInJar("com.schibsted.spt.data:jslt:$jsltLibVersion") // explicitly include this file in the build step
+    implementation("tools.jackson.core:jackson-databind:3.3.0")
 
     intellijPlatform {
         create("IC", "2025.1.3")
         bundledPlugin("org.jetbrains.plugins.yaml")
+        bundledPlugin("com.intellij.java")
+        bundledPlugin("com.intellij.modules.json")
+        bundledModule("intellij.json.split")
+        testFramework(TestFrameworkType.Platform)
     }
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 grammarKit {
@@ -107,8 +110,12 @@ tasks {
         enabled = false
     }
 
-    jar {
-        from(zipTree(includeInJar.singleFile))
+    named("instrumentCode") {
+        enabled = false
+    }
+
+    named("instrumentTestCode") {
+        enabled = false
     }
 
     patchPluginXml {

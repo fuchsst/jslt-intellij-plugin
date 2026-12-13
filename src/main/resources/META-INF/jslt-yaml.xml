@@ -1,0 +1,7 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <languageInjectionContributor
+                language="yaml"
+                implementationClass="net.stefanfuchs.jslt.intellij.language.JsltYamlLanguageInjectionContributor"/>
+    </extensions>
+</idea-plugin>

@@ -28,7 +28,7 @@ class JsltExecuteAction : AnAction() {
         val psiFile = e.getData(CommonDataKeys.PSI_FILE) ?: return
         
         val dialog = if (psiFile is JsltFile) {
-            JsltExecutionDialog(project, jsltContent = psiFile.text)
+            JsltExecutionDialog(project, jsltContent = psiFile.text, jsltFile = psiFile.virtualFile)
         } else {
             // Assume JSON file
             JsltExecutionDialog(project, jsonContent = psiFile.text)
